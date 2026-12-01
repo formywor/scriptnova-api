@@ -58,6 +58,6 @@ These routes require a Firebase ID token in `Authorization: Bearer FIREBASE_ID_T
 
 - `POST /api/nebula/tts-safety/claim` with `{"apiKey":"YOUR_KEY"}` links a connection to your account.
 - `GET /api/nebula/tts-safety/events` returns your linked connections' unexpired flagged records (up to 200).
-- `POST /api/nebula/tts-safety/settings` with `{"apiKey":"YOUR_KEY","aiEnabled":true,"model":"nebula-ultra"}` enables optional AI review only when the account has a Nebula+ entitlement. D2 and D2 Lite cannot be selected. AI reviews only borderline English messages and fail closed on timeout or allowance limits.
+- `POST /api/nebula/tts-safety/settings` with `{"apiKey":"YOUR_KEY","aiEnabled":true,"model":"nebula-ultra"}` enables optional AI review only when the account has a Nebula+ entitlement. D2 and D2 Lite cannot be selected. The first 35 daily incoming messages use Medium AI review for borderline English messages. After that, creators can enable Low review with Nebula Daily (using their normal account allowance) or turn review off. Nebula+ adds more allowance. If a review cannot decide or the service is busy, the configured moderator alert is spoken instead of the comment.
 
 Flagged records contain the detected term, username, timestamp, event ID, category, and a hash of the original message. Records are logically available for seven days; clean comments are not saved. The public overlay path exposes only queued speech or a generic moderator alert, not review records.
