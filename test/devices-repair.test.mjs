@@ -11,12 +11,21 @@ const defer=()=>{let resolve;return {promise:new Promise(r=>resolve=r),get resol
 const voiceConfig=devicesConfig({GROQ_API_KEY:'secret-test-only'}),wav=Buffer.concat([Buffer.from('RIFF'),Buffer.alloc(4),Buffer.from('WAVE'),Buffer.alloc(12)]);
 test('API voice uses existing configured provider, fixed host/model, allowlisted voice and bounded valid audio',async()=>{
  assert.equal(voiceConfig.voice.configured,true);assert.equal(JSON.stringify(publicDevicesConfig(voiceConfig)).includes('secret-test'),false);
- let calls=0;const fetcher=async(url,init)=>{calls++;assert.equal(url,'https://api.groq.com/openai/v1/audio/speech');assert.equal(init.headers.Authorization,'Bearer secret-test-only');assert.equal(JSON.parse(init.body).model,'canopylabs/orpheus-v1-english');assert.ok(init.signal);return new Response(wav,{headers:{'Content-Type':'audio/wav'}});};
+ let calls=0;const fetcher=async(url,init)=>{calls++;assert.equal(url,'https://api.groq.com/openai/v1/audio/speech');assert.equal(init.headers.Authorization,'Bearer secret-test-only');assert.deepEqual(JSON.parse(init.body),{model:'canopylabs/orpheus-v1-english',input:'Hello',voice:'troy',response_format:'wav'});assert.ok(init.signal);return new Response(wav,{headers:{'Content-Type':'audio/wav'}});};
  const result=await synthesizeVoice({text:'Hello',voice:'troy',consent:true},voiceConfig.voice,{fetcher});assert.equal(result.bytes.length,wav.length);
  for(const body of [{text:'Hello',voice:'https://evil.test',consent:true},{text:'x'.repeat(201),voice:'troy',consent:true},{text:'Hello',voice:'troy',consent:false}])await assert.rejects(()=>synthesizeVoice(body,voiceConfig.voice,{fetcher}));assert.equal(calls,1);
  await assert.rejects(()=>synthesizeVoice({text:'Hello',voice:'troy',consent:true},voiceConfig.voice,{fetcher:async()=>new Response('not audio',{headers:{'Content-Type':'audio/wav'}})}));
  const eleven=devicesConfig({NEBULA_TTS_PROVIDER:'elevenlabs',ELEVENLABS_API_KEY:'test',NEBULA_TTS_VOICES:'[{"id":"approved123","label":"Approved"}]'});assert.equal(eleven.voice.configured,true);
  await synthesizeVoice({text:'Hello',voice:'approved123',consent:true},eleven.voice,{fetcher:async(url,init)=>{assert.match(url,/^https:\/\/api.elevenlabs.io\/v1\/text-to-speech\/approved123/);assert.equal(init.headers['xi-api-key'],'test');return new Response(Buffer.concat([Buffer.from('ID3'),Buffer.alloc(15)]),{headers:{'Content-Type':'audio/mpeg'}});}});
+});
+test('API voice accepts WAV by file signature and reports useful provider failures',async()=>{
+ const body={text:'This is a voice check.',voice:'troy',consent:true};
+ const wavResponse=await synthesizeVoice(body,voiceConfig.voice,{fetcher:async()=>new Response(wav,{headers:{'Content-Type':'application/octet-stream'}})});
+ assert.equal(wavResponse.type,'audio/wav');assert.equal(wavResponse.bytes.length,wav.length);
+ for(const [status,code]of [[401,'API_VOICE_AUTH_FAILED'],[403,'API_VOICE_AUTH_FAILED'],[404,'API_VOICE_MODEL_UNAVAILABLE'],[429,'API_VOICE_RATE_LIMITED'],[503,'API_VOICE_PROVIDER_BUSY'],[400,'API_VOICE_REQUEST_REJECTED']]){
+  await assert.rejects(()=>synthesizeVoice(body,voiceConfig.voice,{fetcher:async()=>new Response('provider response omitted',{status})}),error=>error.code===code);
+ }
+ await assert.rejects(()=>synthesizeVoice(body,voiceConfig.voice,{fetcher:async()=>{throw new TypeError('network unavailable');}}),error=>error.code==='API_VOICE_NETWORK_ERROR');
 });
 test('authenticated Devices voice route has no chat/training storage, and unconfigured voice is explicit',async()=>{
  const {db,records}=memoryDatabase(),store=createStore(db);const app=createDevicesHandler({getStore:async()=>store,verifyToken:async()=>({uid:'alice'}),config:cloudConfig({}),devices:voiceConfig,fetcher:async()=>new Response(wav,{headers:{'Content-Type':'audio/wav'}})});
