@@ -27,6 +27,12 @@ test('API voice accepts WAV by file signature and reports useful provider failur
  }
  await assert.rejects(()=>synthesizeVoice(body,voiceConfig.voice,{fetcher:async()=>{throw new TypeError('network unavailable');}}),error=>error.code==='API_VOICE_NETWORK_ERROR');
 });
+test('browser speech backup defaults on and can be saved off',async()=>{
+ const {db}=memoryDatabase(),store=createStore(db),defaults=await store.ttsPreferences('u_voice-owner');
+ assert.equal(defaults.browserSpeechBackup,true);
+ await store.ttsSetPreferences('u_voice-owner',{...defaults,browserSpeechBackup:false});
+ assert.equal((await store.ttsPreferences('u_voice-owner')).browserSpeechBackup,false);
+});
 test('authenticated Devices voice route has no chat/training storage, and unconfigured voice is explicit',async()=>{
  const {db,records}=memoryDatabase(),store=createStore(db);const app=createDevicesHandler({getStore:async()=>store,verifyToken:async()=>({uid:'alice'}),config:cloudConfig({}),devices:voiceConfig,fetcher:async()=>new Response(wav,{headers:{'Content-Type':'audio/wav'}})});
  const request=(token=true)=>new Request('https://api.test/api/nebula/devices/voice',{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer test.jwt.alice'}:{})},body:JSON.stringify({text:'Private spoken answer',voice:'troy',consent:true})});
